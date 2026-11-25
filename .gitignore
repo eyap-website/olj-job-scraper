@@ -1,0 +1,7 @@
+# Secrets - never commit
+email_config.json
+
+# Local run data
+seen_jobs.json
+jobs.csv
+__pycache__/

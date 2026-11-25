@@ -1,0 +1,47 @@
+name: Job alerts
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # every 30 minutes (UTC); GitHub may start runs a few minutes late
+  workflow_dispatch:          # lets you run it by hand from the Actions tab
+
+concurrency:
+  group: job-alerts           # never run two checks at once
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # Remember which jobs were already seen between runs.
+      - name: Restore seen jobs
+        uses: actions/cache/restore@v4
+        with:
+          path: seen_jobs.json
+          key: seen-jobs-${{ github.run_id }}
+          restore-keys: seen-jobs-
+
+      - name: Check for new jobs
+        env:
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          MATCH_TERMS: ${{ vars.MATCH_TERMS || 'wordpress,seo' }}
+        run: python scraper.py --match "$MATCH_TERMS"
+
+      - name: Save seen jobs
+        if: always() && hashFiles('seen_jobs.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: seen_jobs.json
+          key: seen-jobs-${{ github.run_id }}
