@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "*/30 * * * *"   # every 30 minutes (UTC); GitHub may start runs a few minutes late
   workflow_dispatch:          # lets you run it by hand from the Actions tab
+    inputs:
+      test_email:
+        description: "Only send a test email (to check your email settings)"
+        type: boolean
+        default: false
 
 concurrency:
   group: job-alerts           # never run two checks at once
@@ -37,7 +42,13 @@ jobs:
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           MATCH_TERMS: ${{ vars.MATCH_TERMS || 'wordpress,seo' }}
-        run: python scraper.py --match "$MATCH_TERMS"
+          TEST_EMAIL: ${{ inputs.test_email }}
+        run: |
+          if [ "$TEST_EMAIL" = "true" ]; then
+            python scraper.py --test-email
+          else
+            python scraper.py --match "$MATCH_TERMS"
+          fi
 
       - name: Save seen jobs
         if: always() && hashFiles('seen_jobs.json') != ''
