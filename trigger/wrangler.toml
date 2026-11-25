@@ -1,0 +1,17 @@
+name = "olj-job-alerts-trigger"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# No public URL: this Worker only runs on its schedule.
+workers_dev = false
+preview_urls = false
+
+[triggers]
+# Every 30 minutes (UTC), same slots as the GitHub workflow.
+crons = ["7,37 * * * *"]
+
+[vars]
+GITHUB_REPO = "eyap-website/olj-job-scraper"
+
+[observability]
+enabled = true
