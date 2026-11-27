@@ -2,9 +2,10 @@ name: Job alerts
 
 on:
   schedule:
-    # Every 30 minutes, at :07 and :37 — off the busy :00/:30 slots, where GitHub
-    # often delays or drops scheduled runs. Runs may still start a few minutes late.
-    - cron: "7,37 * * * *"
+    # Every 30 minutes at :07 and :37 (off the busy :00/:30 slots), only during waking hours:
+    # 8:07 AM to 12:37 AM Philippine time = UTC hours 0-16. The Cloudflare Worker in trigger/
+    # is the main scheduler; this is a backup and may start a few minutes late.
+    - cron: "7,37 0-16 * * *"
   workflow_dispatch:          # lets you run it by hand from the Actions tab
     inputs:
       test_email:

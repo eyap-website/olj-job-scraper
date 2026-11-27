@@ -7,8 +7,9 @@ workers_dev = false
 preview_urls = false
 
 [triggers]
-# Every 30 minutes (UTC), same slots as the GitHub workflow.
-crons = ["7,37 * * * *"]
+# Every 30 minutes during waking hours: 8:07 AM to 12:37 AM Philippine time (UTC+8)
+# = UTC hours 0-16. Same slots as the GitHub workflow's backup schedule.
+crons = ["7,37 0-16 * * *"]
 
 [vars]
 GITHUB_REPO = "eyap-website/olj-job-scraper"
