@@ -241,6 +241,32 @@ def email_jobs(cfg, jobs, terms):
     send_email(cfg, subject, text, html)
 
 
+def report_to_github(jobs):
+    """In GitHub Actions only: expose the result so esy-hub can show it.
+
+    - step output `matched`: number of matching jobs emailed this check (the workflow names a tiny
+      artifact after it, which esy-hub reads in one API call)
+    - result.json: the matched jobs
+    - job summary: the matched jobs as a list on the run's page
+    Never raises: reporting must not break the alerts themselves.
+    """
+    try:
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+                fh.write(f"matched={len(jobs)}\n")
+            Path("result.json").write_text(json.dumps(
+                {"matched": len(jobs), "jobs": [{k: j.get(k) for k in ("title", "url", "posted", "type", "wage")} for j in jobs]},
+                ensure_ascii=False, indent=1), encoding="utf-8")
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            lines = [f"### {len(jobs)} new matching job{'s' if len(jobs) != 1 else ''} emailed" if jobs
+                     else "### No new matching jobs this check"]
+            lines += [f"- [{j['title']}]({j['url']}) · {j.get('type') or ''} · {j.get('wage') or ''}" for j in jobs]
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+                fh.write("\n".join(lines) + "\n")
+    except Exception as e:  # noqa: BLE001
+        print(f"could not write GitHub report: {e}", file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Scrape new jobs from OnlineJobs.ph")
     ap.add_argument("--keyword", help="search keyword, e.g. 'virtual assistant'")
@@ -295,6 +321,7 @@ def main():
         for j in jobs:
             print(f"  {j['posted']}  {j['title']}  [{j['type']}]  {j['wage']}\n    {j['url']}")
         if not args.watch:
+            report_to_github(jobs)
             break
         time.sleep(args.watch * 60)
 

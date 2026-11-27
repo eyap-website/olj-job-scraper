@@ -39,6 +39,7 @@ jobs:
           restore-keys: seen-jobs-
 
       - name: Check for new jobs
+        id: check
         env:
           SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
@@ -51,6 +52,17 @@ jobs:
           else
             python scraper.py --match "$MATCH_TERMS"
           fi
+
+      # esy-hub reads these names (e.g. "result-3") to show jobs emailed per check. Tiny, kept 3 days.
+      - name: Record result for esy-hub
+        if: success() && steps.check.outputs.matched != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ steps.check.outputs.matched }}
+          path: result.json
+          retention-days: 3
+          if-no-files-found: ignore
 
       - name: Save seen jobs
         if: always() && hashFiles('seen_jobs.json') != ''

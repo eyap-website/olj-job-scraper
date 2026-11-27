@@ -5,3 +5,4 @@ email_config.json
 seen_jobs.json
 jobs.csv
 __pycache__/
+result.json
