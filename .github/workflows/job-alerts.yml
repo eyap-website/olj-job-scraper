@@ -1,4 +1,6 @@
 name: Job alerts
+# Shown as the run's title; esy-hub uses it to tell test emails apart from job checks.
+run-name: ${{ inputs.test_email && 'Test email' || 'Job check' }}
 
 on:
   schedule:
