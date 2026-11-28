@@ -7,9 +7,9 @@ workers_dev = false
 preview_urls = false
 
 [triggers]
-# Every 30 minutes during waking hours: 8:07 AM to 12:37 AM Philippine time (UTC+8)
-# = UTC hours 0-16. Same slots as the GitHub workflow's backup schedule.
-crons = ["7,37 0-16 * * *"]
+# RETIRED 2026-11-28: esy-hub's own timer now starts the job checks (:07/:37, UTC 0-16).
+# This Worker no longer runs on a schedule and can be deleted.
+crons = []
 
 [vars]
 GITHUB_REPO = "eyap-website/olj-job-scraper"
