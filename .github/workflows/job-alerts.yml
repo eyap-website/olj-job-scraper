@@ -41,6 +41,15 @@ jobs:
           key: seen-jobs-${{ github.run_id }}
           restore-keys: seen-jobs-
 
+      # Rolling list of jobs matched in the last 7 days (esy-hub's "Matched jobs" card). Its own cache
+      # entry, so the seen-jobs cache above is untouched.
+      - name: Restore recent matches
+        uses: actions/cache/restore@v4
+        with:
+          path: recent_jobs.json
+          key: recent-jobs-${{ github.run_id }}
+          restore-keys: recent-jobs-
+
       - name: Check for new jobs
         id: check
         env:
@@ -66,6 +75,14 @@ jobs:
           path: result.json
           retention-days: 3
           if-no-files-found: ignore
+
+      - name: Save recent matches
+        if: success() && hashFiles('recent_jobs.json') != ''
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: recent_jobs.json
+          key: recent-jobs-${{ github.run_id }}
 
       - name: Save seen jobs
         if: always() && hashFiles('seen_jobs.json') != ''

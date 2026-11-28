@@ -25,7 +25,7 @@ import re
 import smtplib
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from html import escape
 from pathlib import Path
@@ -40,6 +40,8 @@ CRAWL_DELAY = 5  # seconds, from the site's robots.txt (Crawl-delay: 5)
 
 HERE = Path(__file__).parent
 SEEN_FILE = HERE / "seen_jobs.json"
+RECENT_FILE = HERE / "recent_jobs.json"  # rolling list of matched jobs for esy-hub (GitHub Actions only)
+RECENT_DAYS = 7
 CSV_FILE = HERE / "jobs.csv"
 EMAIL_CONFIG = HERE / "email_config.json"
 FIELDS = ["job_id", "title", "type", "posted", "wage", "hours_per_week",
@@ -167,10 +169,15 @@ def scrape_new(keyword=None, max_pages=10, first_run_pages=3, details=False):
     return new_jobs
 
 
+def matched_terms(job, terms):
+    """The terms that appear as a whole word in the job's title, tags or text."""
+    text = " ".join(job.get(k, "") or "" for k in ("title", "tags", "summary", "description"))
+    return [t for t in terms if re.search(rf"\b{re.escape(t)}\b", text, re.I)]
+
+
 def matches(job, terms):
     """True if any term appears as a whole word in the job's title, tags or text."""
-    text = " ".join(job.get(k, "") for k in ("title", "tags", "summary", "description"))
-    return any(re.search(rf"\b{re.escape(t)}\b", text, re.I) for t in terms)
+    return bool(matched_terms(job, terms))
 
 
 def load_email_config():
@@ -241,12 +248,30 @@ def email_jobs(cfg, jobs, terms):
     send_email(cfg, subject, text, html)
 
 
-def report_to_github(jobs):
+def update_recent(jobs, terms):
+    """Add this check's matched jobs to the rolling RECENT_DAYS list (newest first) and return it."""
+    now = datetime.now(timezone.utc)
+    try:
+        recent = json.loads(RECENT_FILE.read_text(encoding="utf-8")) if RECENT_FILE.exists() else []
+    except (OSError, ValueError):
+        recent = []
+    fresh = [{**{k: j.get(k) for k in ("title", "url", "posted", "type", "wage")},
+              "terms": matched_terms(j, terms), "at": now.isoformat(timespec="seconds")} for j in jobs]
+    urls = {j["url"] for j in fresh}
+    cutoff = (now - timedelta(days=RECENT_DAYS)).isoformat(timespec="seconds")
+    recent = fresh + [j for j in recent if j.get("url") not in urls and str(j.get("at", "")) >= cutoff]
+    recent = recent[:500]
+    RECENT_FILE.write_text(json.dumps(recent, ensure_ascii=False), encoding="utf-8")
+    return recent
+
+
+def report_to_github(jobs, terms):
     """In GitHub Actions only: expose the result so esy-hub can show it.
 
     - step output `matched`: number of matching jobs emailed this check (the workflow names a tiny
       artifact after it, which esy-hub reads in one API call)
-    - result.json: the matched jobs
+    - result.json: the matched jobs, plus `recent`: every job matched in the last RECENT_DAYS days with the
+      terms it matched (esy-hub's "Matched jobs" list reads it from the newest result only)
     - job summary: the matched jobs as a list on the run's page
     Never raises: reporting must not break the alerts themselves.
     """
@@ -254,8 +279,11 @@ def report_to_github(jobs):
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
                 fh.write(f"matched={len(jobs)}\n")
+            recent = update_recent(jobs, terms)
             Path("result.json").write_text(json.dumps(
-                {"matched": len(jobs), "jobs": [{k: j.get(k) for k in ("title", "url", "posted", "type", "wage")} for j in jobs]},
+                {"matched": len(jobs), "terms": terms, "recent_days": RECENT_DAYS, "recent": recent,
+                 "jobs": [{**{k: j.get(k) for k in ("title", "url", "posted", "type", "wage")},
+                           "terms": matched_terms(j, terms)} for j in jobs]},
                 ensure_ascii=False, indent=1), encoding="utf-8")
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             lines = [f"### {len(jobs)} new matching job{'s' if len(jobs) != 1 else ''} emailed" if jobs
@@ -321,7 +349,7 @@ def main():
         for j in jobs:
             print(f"  {j['posted']}  {j['title']}  [{j['type']}]  {j['wage']}\n    {j['url']}")
         if not args.watch:
-            report_to_github(jobs)
+            report_to_github(jobs, terms)
             break
         time.sleep(args.watch * 60)
 

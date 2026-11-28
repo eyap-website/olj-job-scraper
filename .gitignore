@@ -3,6 +3,7 @@ email_config.json
 
 # Local run data
 seen_jobs.json
+recent_jobs.json
 jobs.csv
 __pycache__/
 result.json
