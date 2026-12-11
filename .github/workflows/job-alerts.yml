@@ -4,10 +4,10 @@ run-name: ${{ inputs.test_email && 'Test email' || 'Job check' }}
 
 on:
   schedule:
-    # Every 30 minutes at :07 and :37 (off the busy :00/:30 slots), only during waking hours:
-    # 8:07 AM to 12:37 AM Philippine time = UTC hours 0-16. esy-hub's timer (esy-hub Worker)
-    # is the main scheduler; this is a backup and may start a few minutes late.
-    - cron: "7,37 0-16 * * *"
+    # Backup only: every 30 minutes at :07 and :37 (off the busy :00/:30 slots), 24 hours a day.
+    # esy-hub's timer (esy-hub Worker) is the main scheduler and starts a check every 5 minutes;
+    # GitHub's own schedule often runs late or not at all.
+    - cron: "7,37 * * * *"
   workflow_dispatch:          # lets you run it by hand from the Actions tab
     inputs:
       test_email:
