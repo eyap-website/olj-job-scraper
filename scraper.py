@@ -74,6 +74,36 @@ def clean(text):
     return re.sub(r"\s+", " ", text or "").strip()
 
 
+BLOCKS = {"p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "table", "blockquote", "pre", "section"}
+
+
+def post_text(el):
+    """A job post as readable plain text: line breaks only at paragraphs, list items and <br>
+    (links and bold words stay inside their sentence), list items as "- ", at most one blank line."""
+    out = []
+
+    def walk(node):
+        for c in node.children:
+            name = getattr(c, "name", None)
+            if name is None:
+                out.append(re.sub(r"\s+", " ", str(c)))
+            elif name == "br":
+                out.append("\n")
+            elif name in ("script", "style"):
+                continue
+            elif name in BLOCKS:
+                out.append("\n" + ("- " if name == "li" else ""))
+                walk(c)
+                out.append("\n")
+            else:
+                walk(c)
+
+    walk(el)
+    lines = [l.strip() for l in "".join(out).replace("\xa0", " ").split("\n")]
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    return re.sub(r"^- (- |• |\* )", r"- ", text, flags=re.M)  # lists that already had their own bullet
+
+
 def parse_listing(soup):
     """Extract job cards from a search-results page."""
     jobs = []
@@ -117,7 +147,7 @@ def fetch_details(job):
             job["hours_per_week"] = clean(value.get_text())
     desc = soup.find(id="job-description")
     if desc:
-        job["description"] = desc.get_text("\n").strip()
+        job["description"] = post_text(desc)
         # links in the post (an outside application form, a Loom request page, a test task): esy-hub's quick reply lists them
         links = []
         for a in desc.find_all("a", href=True):
