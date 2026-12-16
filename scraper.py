@@ -305,13 +305,14 @@ def main():
                     help="open each new job page for hours/week and full description (slower)")
     ap.add_argument("--match", metavar="TERMS",
                     help="comma-separated words; get an email when a new job "
-                         "mentions any of them, e.g. 'wordpress,seo'")
+                         "mentions any of them, e.g. 'wordpress,seo' (entries starting with # are headings)")
     ap.add_argument("--watch", type=float, metavar="MINUTES",
                     help="repeat every N minutes until stopped with Ctrl+C")
     ap.add_argument("--test-email", action="store_true",
                     help="send a test email using email_config.json and exit")
     args = ap.parse_args()
-    terms = [t.strip() for t in args.match.split(",") if t.strip()] if args.match else []
+    # entries starting with "#" are section headings for esy-hub's Match terms card (e.g. "#Meta"), not terms
+    terms = [t.strip() for t in args.match.split(",") if t.strip() and not t.strip().startswith("#")] if args.match else []
 
     if args.test_email:
         cfg = load_email_config()
