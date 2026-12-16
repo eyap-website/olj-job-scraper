@@ -42,6 +42,8 @@ HERE = Path(__file__).parent
 SEEN_FILE = HERE / "seen_jobs.json"
 RECENT_FILE = HERE / "recent_jobs.json"  # rolling list of matched jobs for esy-hub (GitHub Actions only)
 RECENT_DAYS = 7
+MAX_DETAILS = 40  # most job pages opened per check (5 s apart); a rare burst beyond that is matched on its card only
+DESC_MAX = 12000  # characters of each post kept in esy-hub's 7-day list
 CSV_FILE = HERE / "jobs.csv"
 EMAIL_CONFIG = HERE / "email_config.json"
 FIELDS = ["job_id", "title", "type", "posted", "wage", "hours_per_week",
@@ -116,6 +118,17 @@ def fetch_details(job):
     desc = soup.find(id="job-description")
     if desc:
         job["description"] = desc.get_text("\n").strip()
+        # links in the post (an outside application form, a Loom request page, a test task): esy-hub's quick reply lists them
+        links = []
+        for a in desc.find_all("a", href=True):
+            href = a["href"].strip()
+            if href.startswith("http") and href not in links:
+                links.append(href)
+        for href in re.findall(r"https?://[^\s<>()\[\]\"']+", job["description"]):
+            href = href.rstrip(".,;:!?")
+            if href not in links:
+                links.append(href)
+        job["links"] = links[:12]
     return job
 
 
@@ -157,10 +170,13 @@ def scrape_new(keyword=None, max_pages=10, first_run_pages=3, details=False):
             break  # reached jobs we already have; everything older is known
 
     now = datetime.now().isoformat(timespec="seconds")
-    for job in new_jobs:
+    for i, job in enumerate(new_jobs):
         job["scraped_at"] = now
-        if details:
-            fetch_details(job)
+        if details and i < MAX_DETAILS:  # the full post, so matching and esy-hub's quick reply see all of it
+            try:
+                fetch_details(job)
+            except requests.RequestException as e:  # e.g. 410 Gone: the employer already took the post down
+                print(f"could not open {job['url']}: {e}", file=sys.stderr)
 
     if new_jobs:
         append_csv(new_jobs)
@@ -228,18 +244,23 @@ def email_jobs(cfg, jobs, terms):
     if len(jobs) > 1:
         subject += f" + {len(jobs) - 1} more"
 
+    def post(j, n=3000):
+        d = (j.get("description") or j.get("summary") or "").strip()
+        return d[:n] + ("…" if len(d) > n else "")
+
     text = "\n\n".join(
-        f"{j['title']} [{j['type']}]\n{j['wage']}\nPosted {j['posted']}\n"
-        f"Skills: {j['tags']}\n{j['url']}"
+        f"{j['title']} [{j['type']}]\n{j['wage']}" + (f" · {j['hours_per_week']} h/week" if j.get("hours_per_week") else "") +
+        f"\nPosted {j['posted']}\nSkills: {j['tags']}\n{j['url']}\n\n{post(j)}"
         for j in jobs)
 
     cards = "".join(f"""
       <div style="border:1px solid #ddd;border-radius:6px;padding:12px 14px;margin:0 0 12px">
         <a href="{escape(j['url'])}" style="font-size:16px;font-weight:bold;color:#1a56db">{escape(j['title'])}</a>
         <div style="color:#444;margin:4px 0">{escape(j['type'])} &middot; {escape(j['wage'])}
+             {('&middot; ' + escape(j['hours_per_week']) + ' h/week') if j.get('hours_per_week') else ''}
              &middot; posted {escape(j['posted'])}</div>
         <div style="color:#666;font-size:13px">{escape(j['tags'])}</div>
-        <p style="color:#333;font-size:14px;margin:8px 0 0">{escape(j['summary'][:300])}&hellip;</p>
+        <div style="color:#333;font-size:14px;margin:8px 0 0;white-space:pre-wrap">{escape(post(j))}</div>
       </div>""" for j in jobs)
     html = f"""<div style="font-family:Arial,sans-serif;max-width:640px">
       <p>New jobs matching <b>{escape(', '.join(terms))}</b>:</p>{cards}
@@ -255,7 +276,8 @@ def update_recent(jobs, terms):
         recent = json.loads(RECENT_FILE.read_text(encoding="utf-8")) if RECENT_FILE.exists() else []
     except (OSError, ValueError):
         recent = []
-    fresh = [{**{k: j.get(k) for k in ("title", "url", "posted", "type", "wage")},
+    fresh = [{**{k: j.get(k) for k in ("job_id", "title", "url", "posted", "type", "wage", "hours_per_week", "tags", "summary")},
+              "description": (j.get("description") or "")[:DESC_MAX], "links": j.get("links") or [],
               "terms": matched_terms(j, terms), "at": now.isoformat(timespec="seconds")} for j in jobs]
     urls = {j["url"] for j in fresh}
     cutoff = (now - timedelta(days=RECENT_DAYS)).isoformat(timespec="seconds")

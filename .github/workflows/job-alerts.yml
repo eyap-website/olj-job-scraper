@@ -62,7 +62,7 @@ jobs:
           if [ "$TEST_EMAIL" = "true" ]; then
             python scraper.py --test-email
           else
-            python scraper.py --match "$MATCH_TERMS"
+            python scraper.py --match "$MATCH_TERMS" --details
           fi
 
       # esy-hub reads these names (e.g. "result-3") to show jobs emailed per check. Tiny, kept 3 days.
