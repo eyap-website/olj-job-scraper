@@ -1,6 +1,6 @@
 name: Job alerts
 # Shown as the run's title; esy-hub uses it to tell test emails apart from job checks.
-run-name: ${{ inputs.test_email && 'Test email' || 'Job check' }}
+run-name: ${{ inputs.alert && 'Link alert' || inputs.test_email && 'Test email' || 'Job check' }}
 
 on:
   schedule:
@@ -14,13 +14,38 @@ on:
         description: "Only send a test email (to check your email settings)"
         type: boolean
         default: false
+      alert:
+        description: "Only email this notice (esy-hub sends it when your CV or portfolio link stops working)"
+        type: string
+        default: ""
 
 concurrency:
-  group: job-alerts           # never run two checks at once
+  # never run two checks at once; a link alert runs on its own so it never waits behind (or replaces) a check
+  group: ${{ inputs.alert && format('link-alert-{0}', github.run_id) || 'job-alerts' }}
   cancel-in-progress: false
 
 jobs:
+  alert:
+    if: ${{ inputs.alert }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Email the notice
+        env:
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          ALERT: ${{ inputs.alert }}
+        run: python scraper.py --alert "$ALERT"
+
   check:
+    if: ${{ !inputs.alert }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

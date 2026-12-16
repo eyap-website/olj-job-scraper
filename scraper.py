@@ -332,6 +332,9 @@ def main():
                     help="repeat every N minutes until stopped with Ctrl+C")
     ap.add_argument("--test-email", action="store_true",
                     help="send a test email using email_config.json and exit")
+    ap.add_argument("--alert", metavar="TEXT",
+                    help="email this notice and exit (first line = subject); esy-hub uses it when a link "
+                         "you send to clients (CV, portfolio) stops working")
     args = ap.parse_args()
     # entries starting with "#" are section headings for esy-hub's Match terms card (e.g. "#Meta"), not terms
     terms = [t.strip() for t in args.match.split(",") if t.strip() and not t.strip().startswith("#")] if args.match else []
@@ -342,6 +345,14 @@ def main():
                    "Your email settings work. You'll get job alerts at this address.",
                    "<p>Your email settings work. You'll get job alerts at this address.</p>")
         print("Test email sent")
+        return
+    if args.alert:
+        cfg = load_email_config()
+        subject, _, body = args.alert.strip().partition("\n")
+        body = body.strip() or subject
+        html = "".join(f"<p>{escape(p).replace(chr(10), '<br>')}</p>" for p in body.split("\n\n"))
+        send_email(cfg, subject[:150], body, f'<div style="font:15px/1.5 Arial,sans-serif;color:#222">{html}</div>')
+        print("Alert email sent")
         return
     cfg = load_email_config() if terms else None
 
